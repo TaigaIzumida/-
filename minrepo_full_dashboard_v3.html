@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>みんレポ自動反映ダッシュボード（オンライン公開用フル版）</title>
+<style>
+:root{--bg:#0b0f18;--card:#11182a;--ink:#eaf1ff;--muted:#9fb0d0;--line:#1f2a42;--accent:#5b8cff;--chipb:#28406d;--rad:14px}
+*{box-sizing:border-box} html,body{margin:0;background:var(--bg);color:var(--ink);
+font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans JP","Hiragino Kaku Gothic ProN W3","Yu Gothic UI",Meiryo,Arial}
+header{position:sticky;top:0;z-index:10;backdrop-filter:saturate(140%) blur(10px);
+background:linear-gradient(180deg,rgba(11,15,24,.94),rgba(11,15,24,.7));border-bottom:1px solid var(--line)}
+.wrap{max-width:1180px;margin:0 auto;padding:12px}
+.hero{display:flex;gap:10px;align-items:center}
+.logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#5b8cff,#4ad6bb)}
+h1{font-size:18px;margin:0} .sub{color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tab{border:1px solid var(--line);background:linear-gradient(180deg,#131c30,#101829);color:var(--ink);
+padding:8px 10px;border-radius:10px;cursor:pointer;font-size:14px;-webkit-tap-highlight-color:transparent}
+.tab[aria-selected="true"]{background:linear-gradient(180deg,#3e61c9,#2a4caf)}
+.card{background:linear-gradient(180deg,#0f1728,#0c1423);border:1px solid var(--line);border-radius:var(--rad);padding:12px;margin:12px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+.input,select,button{background:linear-gradient(180deg,#0f1a30,#0d1526);border:1px solid var(--chipb);color:var(--ink);
+padding:10px 12px;border-radius:10px;font-size:15px}
+button.primary{background:linear-gradient(180deg,#5b8cff,#345ef8);border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.kpi{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.kpi .box{background:linear-gradient(180deg,#101a33,#0e1628);border:1px solid var(--chipb);padding:8px 10px;border-radius:10px;min-width:140px}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px;vertical-align:top}
+th{color:var(--muted);position:sticky;top:0;background:#0f1728}
+tr:hover td{background:rgba(255,255,255,.03)}
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;border:1px solid var(--chipb);background:#0f1b34;color:var(--muted);font-size:12px}
+footer{color:var(--muted);font-size:12px;padding:16px}
+.hint{font-size:12px;color:var(--muted)}
+.flex{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="hero">
+      <div class="logo"></div>
+      <div>
+        <h1>みんレポ自動反映ダッシュボード｜キコーナ府中店（フル版）</h1>
+        <div class="sub">操作は「タブ → 日付/期間 → 取得」のみ。GAS中継を使って自動抽出します。</div>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" type="button" aria-selected="true" data-tab="daily">日別データ</button>
+      <button class="tab" type="button" aria-selected="false" data-tab="range">期間別データ</button>
+      <button class="tab" type="button" aria-selected="false" data-tab="machine">機種別データ</button>
+      <button class="tab" type="button" aria-selected="false" data-tab="matsu">日付別末尾番号</button>
+      <button class="tab" type="button" aria-selected="false" data-tab="new">新台別データ</button>
+      <button class="tab" type="button" aria-selected="false" data-tab="event">イベント別データ</button>
+      <button class="tab" type="button" aria-selected="false" data-tab="predict">イベント予測</button>
+      <span id="ping" class="badge" style="margin-left:auto">接続確認中…</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="v-daily" class="card">
+    <h2>日別データ</h2>
+    <div class="controls">
+      <div><label>日付</label><input id="d-date" type="date" class="input"></div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnD">取得</button></div>
+      <div><span id="sD" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiD"></div>
+    <div id="tblD"></div>
+  </section>
+
+  <section id="v-range" class="card" hidden>
+    <h2>期間別データ（開始/終了 → 日別集計）</h2>
+    <div class="controls">
+      <div><label>開始</span></label><input id="r-from" type="date" class="input"></div>
+      <div><label>終了</label><input id="r-to" type="date" class="input"></div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnR">集計</button></div>
+      <div><span id="sR" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiR"></div>
+    <div id="tblR"></div>
+  </section>
+
+  <section id="v-machine" class="card" hidden>
+    <h2>機種別データ（選択制）</h2>
+    <div class="controls">
+      <div><label>開始</label><input id="m-from" type="date" class="input"></div>
+      <div><label>終了</label><input id="m-to" type="date" class="input"></div>
+      <div><label>表示</label>
+        <select id="m-mode" class="input">
+          <option value="sum" selected>機種別合計ランキング</option>
+          <option value="unit">台別差枚ランキング</option>
+        </select>
+      </div>
+      <div class="flex"><div>
+        <label>機種選択</label>
+        <select id="m-pick" class="input"><option value="">（集計後に自動表示）</option></select>
+      </div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnM">集計</button></div></div>
+      <div><span id="sM" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiM"></div>
+    <div id="tblM"></div>
+  </section>
+
+  <section id="v-matsu" class="card" hidden>
+    <h2>日付別末尾番号（期間指定）</h2>
+    <div class="controls">
+      <div><label>開始</label><input id="t-from" type="date" class="input"></div>
+      <div><label>終了</label><input id="t-to" type="date" class="input"></div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnT">集計</button></div>
+      <div><span id="sT" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiT"></div>
+    <div id="tblT"></div>
+  </section>
+
+  <section id="v-new" class="card" hidden>
+    <h2>新台別データ（回収進捗）</h2>
+    <p class="hint">前提：1台=500,000円、1枚=20円、回収額(円)= -差枚×20（ホール視点）。期間内で初回出現した台を新台扱い（簡易）。または台番号を手入力して判定します。</p>
+    <div class="controls">
+      <div><label>開始</label><input id="n-from" type="date" class="input"></div>
+      <div><label>終了</label><input id="n-to" type="date" class="input"></div>
+      <div style="flex:1"><label>新台の台番号（任意・カンマ区切り）</label><input id="n-manual" class="input" placeholder="例：101,102,205"></div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnN">集計</button></div>
+      <div><span id="sN" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiN"></div>
+    <div id="tblN"></div>
+  </section>
+
+  <section id="v-event" class="card" hidden>
+    <h2>イベント別データ（同月：3/8/9 または 3/13/23）</h2>
+    <div class="controls">
+      <div><label>対象月</label><input id="e-month" type="month" class="input"></div>
+      <div><label>ルール</label>
+        <select id="e-rule" class="input">
+          <option value="389" selected>3/8/9 を含む日（3,8,9,13,18,19,23,28,29）</option>
+          <option value="31323">3/13/23 のみ</option>
+        </select>
+      </div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnE">集計</button></div>
+      <div><span id="sE" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiE"></div>
+    <div id="tblE"></div>
+  </section>
+
+  <section id="v-predict" class="card" hidden>
+    <h2>イベント予測（簡易）</h2>
+    <p class="hint">直近のイベント日と平常日を比較して平均差枚の上昇（Lift）を表示します。</p>
+    <div class="controls">
+      <div><label>過去を見る範囲（月）</label><input id="p-months" type="number" class="input" value="2" min="1" max="6"></div>
+      <div><label>&nbsp;</label><button class="primary" type="button" id="btnP">計算</button></div>
+      <div><span id="sP" class="badge">準備中…</span></div>
+    </div>
+    <div class="kpi" id="kpiP"></div>
+    <div id="tblP"></div>
+  </section>
+</main>
+
+<footer class="wrap"><span class="hint">© 自動抽出フルダッシュボード（GAS連携済み）</span></footer>
+
+<script>
+const BASE = "https://script.google.com/macros/s/AKfycby6mvy-cznn6BqjtoijGOinXyBmpmmg4_7rSeU4V3chxi0P7LXiUAe6Pn-Ifd9qQnXVGA/exec";
+const $=(s,e=document)=>e.querySelector(s); const $$=(s,e=document)=>Array.from(e.querySelectorAll(s));
+function sum(a){return a.reduce((x,y)=>x+(+y||0),0)} function avg(a){return a.length? sum(a)/a.length : 0}
+function tzToday(){const z=(new Date()).getTimezoneOffset()*60000; return new Date(Date.now()-z);}
+function ymd(d){const z=n=>String(n).padStart(2,"0"); return `${{d.getFullYear()}}-${{z(d.getMonth()+1)}}-${{z(d.getDate())}}`;}
+
+function setBadge(el,txt){ el.textContent=txt; }
+function addTap(el, fn){ const h=(ev)=>{ try{ev.preventDefault(); fn(ev);}catch(e){console.error(e);} }; el.addEventListener("click",h,{passive:false}); el.addEventListener("touchend",h,{passive:false}); el.addEventListener("pointerup",h,{passive:false}); }
+
+$$(".tab").forEach(b=> addTap(b, ()=>{ $$(".tab").forEach(x=>x.setAttribute("aria-selected","false")); b.setAttribute("aria-selected","true");
+  $$("main section").forEach(sec=>sec.hidden=true); $("#v-"+b.dataset.tab).hidden=false; }));
+
+(async()=>{ try{ const pong=await fetch(BASE+"?mode=ping",{mode:"cors"}).then(r=>r.json()); setBadge($("#ping"), pong&&pong.ok? "接続OK":"接続失敗"); }catch(e){ setBadge($("#ping"), "接続失敗"); }})();
+
+async function api(params){ const url=new URL(BASE); for(const [k,v] of Object.entries(params)) url.searchParams.set(k,v); const r=await fetch(url,{mode:"cors"}); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); }
+function parseTable(html){ const doc=new DOMParser().parseFromString(html||"", "text/html"); const table=doc.querySelector("table"); if(!table) return []; 
+  return Array.from(table.querySelectorAll("tbody tr")).map(tr=>{ const tds=tr.querySelectorAll("td");
+    const unit=tds[0]?.textContent.trim(); const mach=tds[1]?.textContent.trim(); const diff=(tds[tds.length-1]?.textContent.trim().replace(/[,枚]/g,""))||"0";
+    return {{unit, mach, diff:Number(diff)||0}}; }); }
+
+async function fetchDay(dateStr){ const s=await api({{mode:"search", tag:"キコーナ府中店", date:dateStr, pages:5}}); if(!s.postUrl) return null; const h=await api({{mode:"fetch", url:s.allUrl}}); return parseTable(h.html); }
+function renderTable(el, columns, rows){ const th="<tr>"+columns.map(c=>`<th>${{c}}</th>`).join("")+"</tr>"; const trs=rows.map(r=>"<tr>"+r.map(x=>`<td>${{x}}</td>`).join("")+"</tr>").join("");
+  el.innerHTML = `<div style="overflow:auto;max-height:65vh"><table>${{th}}{{trs}}</table></div>`; }
+
+// 日別
+$("#d-date").value = tzToday().toISOString().slice(0,10);
+addTap($("#btnD"), async ()=>{
+  const d=$("#d-date").value; if(!d){ alert("日付を選択"); return; }
+  setBadge($("#sD"), "検索中...");
+  const rows = await fetchDay(d);
+  if(!rows){ setBadge($("#sD"), "該当記事なし"); $("#tblD").innerHTML=""; $("#kpiD").innerHTML=""; return; }
+  const cols=["台番号","機種","差枚"]; const data = rows.map(r=>[r.unit, r.mach, r.diff.toLocaleString()]);
+  renderTable($("#tblD"), cols, data);
+  const byM={{}}; rows.forEach(r=>{{byM[r.mach]=byM[r.mach]||{{n:0,s:0}}; byM[r.mach].n++; byM[r.mach].s+=r.diff;}});
+  $("#kpiD").innerHTML = `<div class="box">台数<br><b>${{rows.length}}</b></div>
+    <div class="box">総差枚<br><b>${{rows.reduce((a,b)=>a+b.diff,0).toLocaleString()}}</b></div>
+    <div class="box">機種数<br><b>${{Object.keys(byM).length}}</b></div>`;
+  setBadge($("#sD"), "完了");
+});
+
+// 期間別（日別集計）
+addTap($("#btnR"), async ()=>{
+  const a=$("#r-from").value, b=$("#r-to").value; if(!a||!b){ alert("開始と終了を選択"); return; }
+  setBadge($("#sR"), "集計中...");
+  const from=new Date(a), to=new Date(b); const out=[];
+  for(let d=new Date(from); d<=to; d.setDate(d.getDate()+1)){
+    const ds=ymd(d); const rows=await fetchDay(ds); if(!rows) continue;
+    const total = rows.reduce((x,y)=>x+y.diff,0);
+    out.push([ds, rows.length, total.toLocaleString(), Math.round(total/rows.length).toLocaleString()]);
+  }
+  renderTable($("#tblR"), ["日付","台数","差枚合計","差枚平均"], out);
+  $("#kpiR").innerHTML = `<div class="box">対象日数<br><b>${{out.length}}</b></div>`;
+  setBadge($("#sR"), "完了");
+});
+
+// 機種別（期間）
+addTap($("#btnM"), async ()=>{
+  const a=$("#m-from").value, b=$("#m-to").value; if(!a||!b){ alert("開始と終了を選択"); return; }
+  setBadge($("#sM"), "集計中...");
+  const from=new Date(a), to=new Date(b);
+  const byM=new Map(), perUnit=[]; const machines=new Set();
+  for(let d=new Date(from); d<=to; d.setDate(d.getDate()+1)){
+    const ds=ymd(d); const rows=await fetchDay(ds); if(!rows) continue;
+    for(const r of rows){ machines.add(r.mach); perUnit.push([ds, r.mach, r.unit, r.diff]); byM.set(r.mach, (byM.get(r.mach)||0)+r.diff); }
+  }
+  const sel=$("#m-pick"); const prev=sel.value; sel.innerHTML = `<option value="">（未選択：全体）</option>` + Array.from(machines).sort().map(m=>`<option>${{m}}</option>`).join("");
+  if(Array.from(machines).includes(prev)) sel.value=prev;
+  const mode=$("#m-mode").value, pick=sel.value;
+  if(mode==="sum"){
+    const arr=Array.from(byM.entries()).filter(([m])=>!pick||m===pick).sort((a,b)=>b[1]-a[1]);
+    const rows=arr.map(([m,v],i)=>[i+1, m, v.toLocaleString()]);
+    renderTable($("#tblM"), ["順位","機種","差枚合計"], rows);
+    $("#kpiM").innerHTML = `<div class="box">機種数<br><b>${{arr.length}}</b></div>`;
+  }else{
+    const arr=perUnit.filter(r=>!pick||r[1]===pick).sort((a,b)=>b[3]-a[3]);
+    const rows=arr.map((r,i)=>[i+1, r[0], r[1], r[2], r[3].toLocaleString()]);
+    renderTable($("#tblM"), ["順位","日付","機種","台番号","差枚"], rows);
+    $("#kpiM").innerHTML = `<div class="box">台数<br><b>${{arr.length}}</b></div>`;
+  }
+  setBadge($("#sM"), "完了");
+});
+
+// 末尾番号（期間）
+addTap($("#btnT"), async ()=>{
+  const a=$("#t-from").value, b=$("#t-to").value; if(!a||!b){ alert("開始と終了を選択"); return; }
+  setBadge($("#sT"), "集計中...");
+  const from=new Date(a), to=new Date(b);
+  const map=new Map(); // key: date-tail
+  for(let d=new Date(from); d<=to; d.setDate(d.getDate()+1)){
+    const ds=ymd(d); const rows=await fetchDay(ds); if(!rows) continue;
+    for(const r of rows){ const tail=(r.unit||"").slice(-1); const key=ds+"#"+tail; const e=map.get(key)||{{n:0,s:0}}; e.n++; e.s+=r.diff; map.set(key,e); }
+  }
+  const keys=Array.from(map.keys()).sort(); const out=keys.map(k=>{ const [ds,tail]=k.split("#"); const v=map.get(k); return [ds, tail, v.n, v.s.toLocaleString(), Math.round(v.s/v.n).toLocaleString()]; });
+  renderTable($("#tblT"), ["日付","末尾","件数","差枚合計","差枚平均"], out);
+  $("#kpiT").innerHTML = `<div class="box">行数<br><b>${{out.length}}</b></div>`;
+  setBadge($("#sT"), "完了");
+});
+
+// 新台（回収）
+addTap($("#btnN"), async ()=>{
+  const a=$("#n-from").value, b=$("#n-to").value; if(!a||!b){ alert("開始と終了を選択"); return; }
+  setBadge($("#sN"), "集計中...");
+  const from=new Date(a), to=new Date(b);
+  const manualStr=$("#n-manual").value.trim();
+  const manual = new Set((manualStr? manualStr.split(/[,、\s]+/):[]).filter(Boolean));
+  const seen=new Set(); const byUnit=new Map();
+  for(let d=new Date(from); d<=to; d.setDate(d.getDate()+1)){
+    const ds=ymd(d); const rows=await fetchDay(ds); if(!rows) continue;
+    for(const r of rows){
+      const id=r.unit; if(!id) continue;
+      if(manual.size? manual.has(id) : !seen.has(id)){
+        const v=byUnit.get(id)||0; byUnit.set(id, v + r.diff);
+      }
+      seen.add(id);
+    }
+  }
+  const COST=500000, RATE=20;
+  const arr=Array.from(byUnit.entries()).map(([unit,totalDiff])=>{
+    const rev = -totalDiff*RATE; const rate = COST? Math.round(rev/COST*100) : 0;
+    return [unit, totalDiff.toLocaleString(), rev.toLocaleString(), rate+"%"];
+  }).sort((a,b)=>parseInt(b[3]) - parseInt(a[3]));
+  renderTable($("#tblN"), ["台番号","差枚合計","回収額(円)","回収率"], arr);
+  const sumRev = arr.reduce((x,y)=>x+(parseInt(y[2].replace(/,/g,''))||0),0);
+  $("#kpiN").innerHTML = `<div class="box">対象台数<br><b>${{arr.length}}</b></div>
+    <div class="box">累計回収額<br><b>${{sumRev.toLocaleString()}}</b></div>`;
+  setBadge($("#sN"), "完了");
+});
+
+// イベント（月内）
+function isEvent(day, mode){ const s=String(day); if(mode==="389") return /3|8|9/.test(s); if(mode==="31323") return ["3","13","23"].includes(s); return false; }
+$("#e-month").value = tzToday().toISOString().slice(0,7);
+addTap($("#btnE"), async ()=>{
+  const ym=$("#e-month").value; if(!ym){ alert("対象月を選択"); return; }
+  const [yy,mm]=ym.split("-").map(Number); const days=new Date(yy,mm,0).getDate(); const rule=$("#e-rule").value;
+  setBadge($("#sE"), "抽出中...");
+  const list=[];
+  for(let d=1; d<=days; d++){
+    if(!isEvent(d, rule)) continue;
+    const ds=`${{yy}}-${{String(mm).padStart(2,"0")}}-${{String(d).padStart(2,"0")}}`;
+    const rows=await fetchDay(ds); if(!rows) continue;
+    const total = rows.reduce((x,y)=>x+y.diff,0);
+    list.push([ds, rows.length, total.toLocaleString(), Math.round(total/rows.length).toLocaleString()]);
+  }
+  renderTable($("#tblE"), ["日付","台数","差枚合計","差枚平均"], list);
+  $("#kpiE").innerHTML = `<div class="box">イベント日数<br><b>${{list.length}}</b></div>`;
+  setBadge($("#sE"), "完了");
+});
+
+// 予測（簡易）
+addTap($("#btnP"), async ()=>{
+  const months=Math.max(1,Math.min(6,Number($("#p-months").value)||2));
+  setBadge($("#sP"), "計算中...");
+  const now=tzToday(); now.setDate(1);
+  const E=[], N=[];
+  for(let i=0;i<months;i++){
+    const d=new Date(now.getFullYear(), now.getMonth()-i, 1);
+    const yy=d.getFullYear(), mm=d.getMonth()+1; const days=new Date(yy,mm,0).getDate();
+    for(let day=1; day<=days; day++){
+      const ds=`${{yy}}-${{String(mm).padStart(2,"0")}}-${{String(day).padStart(2,"0")}}`;
+      (/3|8|9/.test(String(day))?E:N).push(ds);
+    }
+  }
+  async function dayMean(ds){ const rows=await fetchDay(ds); if(!rows) return null; return avg(rows.map(r=>r.diff)); }
+  const ev=[], ne=[];
+  for(const ds of E){ const v=await dayMean(ds); if(v!=null) ev.push(v); }
+  for(const ds of N){ const v=await dayMean(ds); if(v!=null) ne.push(v); }
+  const mE=Math.round(avg(ev)||0), mN=Math.round(avg(ne)||0);
+  const lift=(mN!==0)? Math.round((mE-mN)/Math.abs(mN)*100) : (mE>0?100:-100);
+  $("#kpiP").innerHTML = `<div class="box">対象月数<br><b>${{months}}</b></div>
+    <div class="box">平均差枚（ｲﾍﾞﾝﾄ）<br><b>${{mE.toLocaleString()}}</b></div>
+    <div class="box">平均差枚（平常）<br><b>${{mN.toLocaleString()}}</b></div>
+    <div class="box">Lift<br><b>${{lift}}%</b></div>`;
+  renderTable($("#tblP"), ["指標","値"], [["イベント平均", mE.toLocaleString()],["平常平均", mN.toLocaleString()],["Lift（相対上昇）", lift+"%"]]);
+  setBadge($("#sP"), "完了");
+});
+
+// defaults
+$("#r-from").value = $("#m-from").value = $("#t-from").value = $("#n-from").value = ymd(new Date(tzToday().getFullYear(), tzToday().getMonth(), 1));
+$("#r-to").value   = $("#m-to").value   = $("#t-to").value   = $("#n-to").value   = tzToday().toISOString().slice(0,10);
+</script>
+</body>
+</html>
